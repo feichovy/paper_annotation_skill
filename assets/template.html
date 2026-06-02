@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<!--
+  论文论证批注模板 (paper-argument-annotator)
+  ─────────────────────────────────────────────
+  使用方法：
+  1. 替换 data-fill="title" / data-fill="course" 处的文字。
+  2. 章节导航条 (.section-nav) 中每个 <a> 对应一个 <section id="..."> 锚点。
+  3. 正文区 (.doc) 由若干「配对行」组成：每个 .original 紧跟它的 .annotation，
+     源代码顺序就是阅读顺序。桌面端左右并排对齐；移动端自动堆叠（批注落在原文下方）。
+  4. 章节标题用 .section-head（占满两栏）。
+  5. 高亮用 <mark class="m-XXX">：
+       m-thesis 黄=核心论点 | m-term 红=关键概念 | m-evidence 蓝=证据
+       m-concession 绿=让步/反驳 | m-method 紫=方法论
+     批注卡片左色边用 a-XXX 同名类（可选，用来呼应该段主导维度）。
+  6. 底部 .overview 填论证结构总览。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title data-fill="title">论文标题 — 论证批注</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --navy:#0d2438; --navy-soft:#1b3a57; --cream:#f6f1e7; --paper:#fffdf8;
+    --ink:#262219; --muted:#6f6757; --line:#e2d9c6;
+    --m-thesis:#fff3a0; --m-term:#ffd6d6; --m-evidence:#cfe3ff;
+    --m-concession:#cdeccd; --m-method:#e4d4f4;
+    --b-thesis:#e3b400; --b-term:#d96a6a; --b-evidence:#5a8fd6;
+    --b-concession:#5aa463; --b-method:#9a6fc4;
+    --serif:'Lora',Georgia,serif; --sans:'IBM Plex Sans',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--cream);color:var(--ink);font-family:var(--sans);
+    line-height:1.6;-webkit-font-smoothing:antialiased;}
+
+  /* ── 顶部导航栏 ── */
+  .topbar{background:var(--navy);color:#f4eede;padding:18px clamp(16px,4vw,48px);
+    display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;}
+  .topbar h1{font-family:var(--serif);font-weight:600;font-size:clamp(1.05rem,2.2vw,1.5rem);
+    margin:0;line-height:1.25;letter-spacing:.2px;}
+  .topbar .course{font-size:.82rem;color:#9fb4c9;margin-top:4px;letter-spacing:.4px;text-transform:uppercase;}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.74rem;}
+  .legend span{display:inline-flex;align-items:center;gap:6px;color:#cdd9e6;white-space:nowrap;}
+  .legend i{width:13px;height:13px;border-radius:3px;display:inline-block;}
+
+  /* ── 章节导航条 (sticky) ── */
+  .section-nav{position:sticky;top:0;z-index:30;background:rgba(246,241,231,.92);
+    backdrop-filter:blur(8px);border-bottom:1px solid var(--line);
+    padding:9px clamp(16px,4vw,48px);display:flex;gap:6px;overflow-x:auto;}
+  .section-nav a{font-size:.8rem;color:var(--muted);text-decoration:none;padding:5px 12px;
+    border-radius:999px;white-space:nowrap;transition:.18s;font-weight:500;}
+  .section-nav a:hover{color:var(--navy);background:#ece3d0;}
+  .section-nav a.active{color:#fff;background:var(--navy);}
+
+  /* ── 主体双栏 ── */
+  .doc{max-width:1240px;margin:0 auto;padding:8px clamp(16px,4vw,48px) 40px;
+    display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);
+    column-gap:clamp(20px,3vw,44px);}
+  .section-head{grid-column:1/-1;margin:38px 0 4px;padding-bottom:8px;
+    border-bottom:2px solid var(--navy);}
+  .section-head h2{font-family:var(--serif);font-weight:600;font-size:1.32rem;margin:0;color:var(--navy);}
+  .section-head .kicker{font-size:.72rem;letter-spacing:1.5px;text-transform:uppercase;
+    color:var(--b-evidence);font-weight:600;}
+
+  .original{font-family:var(--serif);font-size:1.04rem;line-height:1.85;padding:14px 0;
+    border-bottom:1px dashed var(--line);}
+  .annotation{align-self:start;background:var(--paper);border:1px solid var(--line);
+    border-left:5px solid var(--muted);border-radius:8px;padding:13px 16px;margin:14px 0;
+    box-shadow:0 1px 2px rgba(40,30,10,.04);font-size:.86rem;}
+  .annotation .row{margin:0 0 9px;}
+  .annotation .row:last-child{margin-bottom:0;}
+  .annotation .label{display:inline-block;font-size:.66rem;font-weight:700;letter-spacing:.6px;
+    text-transform:uppercase;color:var(--muted);margin-bottom:2px;}
+  .annotation .role{color:var(--ink);}
+  .annotation .flag{color:#8a4b2f;}
+  .annotation .flag .label{color:#b5683f;}
+
+  /* 批注左色边可呼应主导维度 */
+  .a-thesis{border-left-color:var(--b-thesis);}
+  .a-term{border-left-color:var(--b-term);}
+  .a-evidence{border-left-color:var(--b-evidence);}
+  .a-concession{border-left-color:var(--b-concession);}
+  .a-method{border-left-color:var(--b-method);}
+
+  /* ── 高亮 ── */
+  mark{padding:.05em .15em;border-radius:3px;color:var(--ink);}
+  .m-thesis{background:var(--m-thesis);} .m-term{background:var(--m-term);}
+  .m-evidence{background:var(--m-evidence);} .m-concession{background:var(--m-concession);}
+  .m-method{background:var(--m-method);}
+
+  /* ── 底部论证结构总览 ── */
+  .overview{background:var(--navy);color:#eef2f6;padding:44px clamp(16px,4vw,48px) 56px;}
+  .overview-inner{max-width:1000px;margin:0 auto;}
+  .overview h2{font-family:var(--serif);font-size:1.5rem;margin:0 0 24px;color:#fff;}
+  .skeleton{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;margin-bottom:32px;}
+  .skeleton .step{flex:1;min-width:150px;background:var(--navy-soft);border-radius:8px;padding:14px 16px;
+    position:relative;}
+  .skeleton .step .k{font-size:.68rem;letter-spacing:1px;text-transform:uppercase;color:#7fa6cc;font-weight:700;}
+  .skeleton .step p{margin:6px 0 0;font-size:.85rem;color:#dde6ef;}
+  .skeleton .arrow{display:flex;align-items:center;color:#5d7693;font-size:1.3rem;}
+  .thesis-line{font-family:var(--serif);font-size:1.18rem;font-style:italic;line-height:1.5;
+    border-left:4px solid #e3b400;padding:6px 0 6px 18px;margin:0 0 30px;color:#fff;}
+  .judge{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+  .judge .card{background:var(--navy-soft);border-radius:8px;padding:16px 18px;}
+  .judge .card.strong{border-top:3px solid #5aa463;}
+  .judge .card.weak{border-top:3px solid #d96a6a;}
+  .judge .card h3{margin:0 0 6px;font-size:.95rem;font-family:var(--sans);}
+  .judge .card p{margin:0;font-size:.86rem;color:#dde6ef;}
+
+  /* ── 响应式：移动端单栏 ── */
+  @media(max-width:880px){
+    .doc{grid-template-columns:1fr;}
+    .section-head{margin-top:30px;}
+    .original{border-bottom:none;padding-bottom:6px;}
+    .annotation{margin-top:0;}
+    .judge{grid-template-columns:1fr;}
+  }
+
+  /* ── 入场动画（克制，一次性）── */
+  .original,.annotation,.section-head{animation:rise .5s ease both;}
+  @keyframes rise{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
+</style>
+</head>
+<body>
+
+<!-- ════ 顶部导航栏 ════ -->
+<header class="topbar">
+  <div>
+    <h1 data-fill="title">论文标题（替换我）</h1>
+    <div class="course" data-fill="course">课程名 · 第 X 周</div>
+  </div>
+  <div class="legend">
+    <span><i style="background:var(--m-thesis)"></i>核心论点</span>
+    <span><i style="background:var(--m-term)"></i>关键概念</span>
+    <span><i style="background:var(--m-evidence)"></i>实证证据</span>
+    <span><i style="background:var(--m-concession)"></i>让步/反驳</span>
+    <span><i style="background:var(--m-method)"></i>方法论</span>
+  </div>
+</header>
+
+<!-- ════ 章节导航条 ════ -->
+<nav class="section-nav">
+  <a href="#sec-intro" class="active">引言</a>
+  <a href="#sec-method">方法</a>
+  <!-- 按论文实际章节增删 -->
+</nav>
+
+<!-- ════ 主体双栏 ════ -->
+<main class="doc">
+
+  <!-- ── 章节标题（占满两栏）── -->
+  <div class="section-head" id="sec-intro">
+    <div class="kicker">Section 1</div>
+    <h2>引言 / Introduction</h2>
+  </div>
+
+  <!-- ── 一个配对行：原文段落 + 对应批注 ── -->
+  <div class="original">
+    示例原文段落。把论文一个自然段放这里，并对关键内容加高亮：作者提出
+    <mark class="m-thesis">本文的核心主张就这样标成黄色</mark>，引入诸如
+    <mark class="m-term">关键术语</mark>这样的概念，并交代研究采用了
+    <mark class="m-method">某种实验设计</mark>。
+  </div>
+  <aside class="annotation a-thesis">
+    <div class="row"><span class="label">段落功能</span><div>引出问题并提出核心论点。</div></div>
+    <div class="row role"><span class="label">逻辑角色</span><div>全文论证链的起点，后续各节都为这一主张服务。</div></div>
+    <div class="row flag"><span class="label">技巧 / 漏洞</span><div>开篇即抛主张、未先充分铺垫共识，读者可质疑其前提是否成立。</div></div>
+  </aside>
+
+  <div class="original">
+    第二个示例段落，展示其余两类高亮：作者承认
+    <mark class="m-concession">反方观点有一定道理（让步），随后予以回应</mark>，并援引
+    <mark class="m-evidence">一组调查数据：73% 的样本……</mark>作为支撑。
+  </div>
+  <aside class="annotation a-evidence">
+    <div class="row"><span class="label">段落功能</span><div>处理异议并提供实证证据。</div></div>
+    <div class="row role"><span class="label">逻辑角色</span><div>巩固论点：先卸下反方武装，再用数据正面支撑。</div></div>
+    <div class="row flag"><span class="label">技巧 / 漏洞</span><div>「先让步后反驳」增强说服力；但数据来源若未交代抽样方式，存在样本偏差风险。</div></div>
+  </aside>
+
+  <!-- 下一节示例 -->
+  <div class="section-head" id="sec-method">
+    <div class="kicker">Section 2</div>
+    <h2>方法 / Methods</h2>
+  </div>
+  <div class="original">在此继续放入后续段落……</div>
+  <aside class="annotation a-method">
+    <div class="row"><span class="label">段落功能</span><div>说明研究方法。</div></div>
+    <div class="row role"><span class="label">逻辑角色</span><div>为后文证据的可信度奠定基础。</div></div>
+    <div class="row flag"><span class="label">技巧 / 漏洞</span><div>（按需填写）</div></div>
+  </aside>
+
+</main>
+
+<!-- ════ 底部论证结构总览 ════ -->
+<section class="overview">
+  <div class="overview-inner">
+    <h2>论证结构总览</h2>
+
+    <div class="skeleton">
+      <div class="step"><div class="k">问题</div><p>本文要解决的核心问题。</p></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="k">论点</div><p>作者的主张。</p></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="k">证据</div><p>支撑论点的实证。</p></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="k">反驳</div><p>如何处理对立观点。</p></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="k">结论</div><p>最终落点与意义。</p></div>
+    </div>
+
+    <p class="thesis-line">作者核心主张（一句话版本）：在此用一句话概括全文。</p>
+
+    <div class="judge">
+      <div class="card strong"><h3>论证最强处</h3><p>指出哪一环最有力，及其原因。</p></div>
+      <div class="card weak"><h3>论证最弱处</h3><p>指出哪一环可被攻击，及攻击路径。</p></div>
+    </div>
+  </div>
+</section>
+
+<script>
+  // 章节导航：点击平滑跳转 + 滚动时高亮当前节
+  const links=[...document.querySelectorAll('.section-nav a')];
+  const map=new Map(links.map(a=>[a.getAttribute('href').slice(1),a]));
+  const io=new IntersectionObserver((entries)=>{
+    entries.forEach(e=>{
+      if(e.isIntersecting){
+        links.forEach(l=>l.classList.remove('active'));
+        map.get(e.target.id)?.classList.add('active');
+      }
+    });
+  },{rootMargin:'-20% 0px -70% 0px'});
+  document.querySelectorAll('.section-head[id]').forEach(s=>io.observe(s));
+</script>
+</body>
+</html>
